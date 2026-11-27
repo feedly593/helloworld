@@ -1,0 +1,3 @@
+<resources>
+    <style name="Theme.HelloWorldApp" parent="Theme.MaterialComponents.DayNight.NoActionBar" />
+</resources>
