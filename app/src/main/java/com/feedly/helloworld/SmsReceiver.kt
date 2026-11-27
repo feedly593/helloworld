@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.telephony.SmsMessage
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
+import java.util.concurrent.atomic.AtomicInteger
 
 class SmsReceiver : BroadcastReceiver() {
 
@@ -43,15 +44,35 @@ class SmsReceiver : BroadcastReceiver() {
             messagesBySender.getOrPut(sender) { StringBuilder() }.append(sms.messageBody)
         }
 
-        for ((sender, bodyBuilder) in messagesBySender) {
-            if (!SenderMatcher.isAllowed(sender, allowedSenders)) continue
+        val matched = messagesBySender.filterKeys { SenderMatcher.isAllowed(it, allowedSenders) }
+        if (matched.isEmpty()) return
+
+        // Network calls outlive a normal BroadcastReceiver's execution window,
+        // so we hold the system via goAsync() until every POST has finished
+        // (or failed) and only then let the receiver's process be recycled.
+        val pendingResult = goAsync()
+        val remaining = AtomicInteger(matched.size)
+
+        for ((sender, bodyBuilder) in matched) {
+            val body = bodyBuilder.toString()
 
             val localIntent = Intent(ACTION_SMS_RECEIVED_FILTERED).apply {
                 putExtra(EXTRA_SENDER, sender)
-                putExtra(EXTRA_BODY, bodyBuilder.toString())
+                putExtra(EXTRA_BODY, body)
                 putExtra(EXTRA_TIMESTAMP, latestTimestamp)
             }
             LocalBroadcastManager.getInstance(context).sendBroadcast(localIntent)
+
+            NetworkClient.postNewMessageFlag(
+                context = context,
+                sender = sender,
+                body = body,
+                timestampMillis = latestTimestamp
+            ) {
+                if (remaining.decrementAndGet() == 0) {
+                    pendingResult.finish()
+                }
+            }
         }
     }
 }
