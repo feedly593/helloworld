@@ -27,6 +27,14 @@
 
     </LinearLayout>
 
+    <Button
+        android:id="@+id/batteryOptButton"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_margin="16dp"
+        android:text="Allow app to run in background (recommended)"
+        android:visibility="gone" />
+
     <TextView
         android:id="@+id/emptyView"
         android:layout_width="match_parent"
